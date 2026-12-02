@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>December 2026</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: system-ui, -apple-system, sans-serif;
+    margin: 12px;
+    background: #ffffff;
+    color: #222222;
+  }
+  .header-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  h1 {
+    margin: 0;
+    font-size: 22px;
+  }
+  .actions {
+    display: flex;
+    gap: 6px;
+  }
+  .btn {
+    font-size: 12px;
+    font-weight: 600;
+    padding: 6px 10px;
+    border-radius: 8px;
+    border: 1px solid #d0d0d0;
+    background: #f8f8f8;
+    color: #222222;
+    cursor: pointer;
+  }
+  .btn:hover { background: #eeeeee; }
+  .weekdays, .calendar {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 6px;
+    width: 100%;
+  }
+  .weekdays div {
+    text-align: center;
+    font-weight: 700;
+    font-size: 12px;
+    padding: 6px 0;
+    background: #f5f5f5;
+    border-radius: 6px;
+  }
+  .day {
+    border: 1px solid #dddddd;
+    border-radius: 10px;
+    min-height: 155px;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    background: #ffffff;
+  }
+  .blank {
+    border: 1px dashed #efefef;
+    background: #fafafa;
+  }
+  .day-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .label {
+    font-weight: 800;
+    font-size: 14px;
+  }
+  .note-input {
+    width: 100%;
+    flex: 1;
+    min-height: 54px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 4px;
+    font-family: inherit;
+    font-size: 12.5px;
+    line-height: 1.35;
+    color: #222222;
+    background: transparent;
+    resize: vertical;
+  }
+  .note-input:hover, .note-input:focus {
+    border-color: #d0d0d0;
+    background: #fcfcfc;
+    outline: none;
+  }
+  .photo-btn {
+    border: 1px dashed #bbbbbb;
+    border-radius: 8px;
+    min-height: 52px;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #666666;
+    font-size: 11.5px;
+    cursor: pointer;
+    overflow: hidden;
+    text-align: center;
+    padding: 4px;
+    background: #fafafa;
+  }
+  .photo-btn:hover {
+    border-color: #888888;
+    background: #f2f2f2;
+  }
+  .photo-btn img {
+    width: 100%;
+    max-height: 110px;
+    object-fit: cover;
+    display: block;
+    border-radius: 6px;
+  }
+  .remove {
+    align-self: flex-end;
+    font-size: 11px;
+    border: 0;
+    background: #f1f1f1;
+    color: #444444;
+    border-radius: 999px;
+    padding: 3px 8px;
+    cursor: pointer;
+    display: none;
+  }
+  .has-image .remove { display: block; }
+  @media (max-width: 750px) {
+    .weekdays, .calendar {
+      min-width: 680px;
+    }
+    body {
+      overflow-x: auto;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="header-bar">
+  <h1>December 2026</h1>
+  <div class="actions">
+    <button class="btn" id="exportBtn" type="button" title="Download a backup of your notes and photos">Export Backup</button>
+    <button class="btn" id="importBtn" type="button" title="Restore a saved backup">Import Backup</button>
+  </div>
+</div>
+
+<div class="weekdays">
+  <div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div>
+</div>
+<div class="calendar" id="calendar"></div>
+
+<input type="file" id="picker" accept="image/*" hidden />
+<input type="file" id="backupPicker" accept="application/json" hidden />
+
+<script>
+(function() {
+  const calendar = document.getElementById('calendar');
+  const picker = document.getElementById('picker');
+  const backupPicker = document.getElementById('backupPicker');
+  const storageKey = 'december-calendar-2026';
+  let activeDay = null;
+  let saved = {};
+
+  try {
+    saved = JSON.parse(localStorage.getItem(storageKey) || '{}');
+  } catch (e) {
+    saved = {};
+  }
+
+  function ordinal(n) {
+    const s = ['th', 'st', 'nd', 'rd'], v = n % 100;
+    return n + (s[(v - 20) % 10] || s[v] || s[0]);
+  }
+
+  function save() {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(saved));
+    } catch (e) {
+      // Sandboxed iframe blocked localStorage; keep state in active session
+    }
+  }
+
+  function renderCalendar() {
+    calendar.innerHTML = '';
+
+    // Blank spacer for Monday (Dec 1, 2026 is a Tuesday)
+    const startBlank = document.createElement('div');
+    startBlank.className = 'day blank';
+    calendar.appendChild(startBlank);
+
+    for (let day = 1; day <= 31; day++) {
+      const cell = document.createElement('div');
+      cell.className = 'day';
+
+      const header = document.createElement('div');
+      header.className = 'day-header';
+      header.innerHTML = `<span class="label">${ordinal(day)}</span>`;
+
+      const textarea = document.createElement('textarea');
+      textarea.className = 'note-input';
+      textarea.placeholder = 'Type notes...';
+      textarea.value = saved[day]?.text || '';
+      textarea.addEventListener('input', () => {
+        saved[day] = { ...(saved[day] || {}), text: textarea.value };
+        save();
+      });
+
+      const photoBtn = document.createElement('button');
+      photoBtn.type = 'button';
+      photoBtn.className = 'photo-btn';
+      photoBtn.title = 'Tap to choose an image or paste one';
+
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'remove';
+      removeBtn.textContent = 'Remove image';
+
+      if (saved[day]?.image) {
+        photoBtn.innerHTML = `<img src="${saved[day].image}" alt="Day ${day}">`;
+        cell.classList.add('has-image');
+      } else {
+        photoBtn.textContent = '+ Add image';
+      }
+
+      photoBtn.addEventListener('click', () => {
+        activeDay = day;
+        picker.click();
+      });
+
+      cell.addEventListener('paste', (e) => {
+        if (!e.clipboardData || !e.clipboardData.items) return;
+        const item = Array.from(e.clipboardData.items).find(i => i.type.startsWith('image/'));
+        if (!item) return;
+        e.preventDefault();
+        loadImage(item.getAsFile(), day, cell, photoBtn);
+      });
+
+      removeBtn.addEventListener('click', () => {
+        saved[day] = { ...(saved[day] || {}), image: '' };
+        photoBtn.textContent = '+ Add image';
+        cell.classList.remove('has-image');
+        save();
+      });
+
+      cell.appendChild(header);
+      cell.appendChild(textarea);
+      cell.appendChild(photoBtn);
+      cell.appendChild(removeBtn);
+      calendar.appendChild(cell);
+    }
+
+    // Three trailing spacers so the final row has 7 full boxes (Dec 31 is Thursday)
+    for (let i = 0; i < 3; i++) {
+      const endBlank = document.createElement('div');
+      endBlank.className = 'day blank';
+      calendar.appendChild(endBlank);
+    }
+  }
+
+  picker.addEventListener('change', () => {
+    const file = picker.files[0];
+    if (!file || !activeDay) return;
+    const cell = calendar.children[activeDay];
+    loadImage(file, activeDay, cell, cell.querySelector('.photo-btn'));
+    picker.value = '';
+  });
+
+  function loadImage(file, day, cell, photoBtn) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      saved[day] = { ...(saved[day] || {}), image: reader.result };
+      photoBtn.innerHTML = `<img src="${reader.result}" alt="Day ${day}">`;
+      cell.classList.add('has-image');
+      save();
+    };
+    reader.readAsDataURL(file);
+  }
+
+  document.getElementById('exportBtn').addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify(saved)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'december-2026-backup.json';
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  document.getElementById('importBtn').addEventListener('click', () => {
+    backupPicker.click();
+  });
+
+  backupPicker.addEventListener('change', () => {
+    const file = backupPicker.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        saved = JSON.parse(reader.result || '{}');
+        save();
+        renderCalendar();
+      } catch (e) {
+        alert('Invalid backup file.');
+      }
+    };
+    reader.readAsText(file);
+    backupPicker.value = '';
+  });
+
+  renderCalendar();
+})();
+</script>
+</body>
+</html>
